@@ -5,6 +5,8 @@ import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 const core = fileURLToPath(new URL('../../packages/core/src/index.ts', import.meta.url));
+const noble = fileURLToPath(new URL('./node_modules/@noble', import.meta.url));
+const zod = fileURLToPath(new URL('./node_modules/zod', import.meta.url));
 
 /**
  * Content-Security-Policy for the built app: scripts only from our own files and
@@ -45,11 +47,15 @@ function contentSecurityPolicy(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), contentSecurityPolicy()],
   resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    alias: [
+      { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
       // Shared contracts and API client, without npm workspaces (symlinks are blocked on the build machine).
-      '@inkypos/core': core,
-    },
+      { find: '@inkypos/core', replacement: core },
+      // packages/core imports these by bare name. Hosts that install only apps/web (Vercel) have no
+      // node_modules above packages/core, so point them at this app's copies.
+      { find: /^@noble\/(.*)$/, replacement: `${noble}/$1` },
+      { find: /^zod$/, replacement: zod },
+    ],
   },
   server: { fs: { allow: ['..', '../../packages'] } },
   build: {
