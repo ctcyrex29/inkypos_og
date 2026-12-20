@@ -165,6 +165,27 @@ class PlatformTest extends TestCase
         $this->artisan('inkypos:platform-admin', ['email' => 'boss@inkgenius.test', 'name' => 'Boss'])->assertFailed();
     }
 
+    public function test_the_bootstrap_administrator_is_created_only_when_there_is_no_staff(): void
+    {
+        putenv('BOOTSTRAP_ADMIN_EMAIL=First@Inkgenius.test');
+        putenv('BOOTSTRAP_ADMIN_NAME=First Admin');
+        try {
+            PlatformUser::query()->create(['name' => 'Existing', 'email' => 'existing@inkgenius.test', 'password' => 'correct horse battery', 'role' => 'support']);
+            $this->artisan('inkypos:bootstrap-admin')->assertSuccessful();
+            $this->assertFalse(PlatformUser::where('email', 'first@inkgenius.test')->exists());
+
+            PlatformUser::query()->delete();
+            $this->artisan('inkypos:bootstrap-admin')->assertSuccessful();
+            $this->assertSame('administrator', PlatformUser::where('email', 'first@inkgenius.test')->firstOrFail()->role->value);
+
+            $this->artisan('inkypos:bootstrap-admin')->assertSuccessful();
+            $this->assertSame(1, PlatformUser::count());
+        } finally {
+            putenv('BOOTSTRAP_ADMIN_EMAIL');
+            putenv('BOOTSTRAP_ADMIN_NAME');
+        }
+    }
+
     public function test_every_platform_route_requires_a_platform_permission(): void
     {
         $routes = collect(app('router')->getRoutes()->getRoutes())->filter(fn ($r) => str_starts_with((string) $r->getName(), 'api.v1.platform.'));

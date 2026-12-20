@@ -29,4 +29,4 @@ ENV APP_ENV=production \
     LOG_CHANNEL=stderr
 
 # Render sets PORT (10000 by default). Migrations run on every start, like Railway's pre-deploy step.
-CMD ["sh", "-c", "php artisan migrate --force && php artisan config:cache && php artisan route:cache && exec frankenphp php-server --listen :${PORT:-8080} --root public/"]
+CMD ["sh", "-c", "php artisan migrate --force && php artisan inkypos:bootstrap-admin && php artisan config:cache && php artisan route:cache && exec frankenphp php-server --listen :${PORT:-8080} --root public/"]

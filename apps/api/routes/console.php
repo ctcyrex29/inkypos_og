@@ -93,6 +93,18 @@ Artisan::command('inkypos:platform-admin {email} {name}', function () {
     $this->line('At the first sign-in they choose a new password and set up an authenticator app.');
 })->purpose('Create an Inkgenius Technologies administrator for the platform portal');
 
+Artisan::command('inkypos:bootstrap-admin', function () {
+    // For hosts without a shell (Render's free plan): on start, create the first administrator from
+    // BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_NAME, but only while there are no Inkgenius staff at all.
+    // Runs before config:cache, so env() is still readable here.
+    $email = env('BOOTSTRAP_ADMIN_EMAIL');
+    if (! $email || \App\Models\PlatformUser::query()->exists()) {
+        return 0;
+    }
+
+    return $this->call('inkypos:platform-admin', ['email' => $email, 'name' => env('BOOTSTRAP_ADMIN_NAME', 'Administrator')]);
+})->purpose('Create the first Inkgenius administrator from BOOTSTRAP_ADMIN_EMAIL when there is none');
+
 Artisan::command('inkypos:platform-reset-two-factor {email}', function () {
     // For when the only administrator loses their phone; otherwise an administrator does it in the portal.
     $user = \App\Models\PlatformUser::where('email', strtolower((string) $this->argument('email')))->first();
