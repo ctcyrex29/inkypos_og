@@ -8,16 +8,16 @@
       "distribution": "internal",
       "android": { "buildType": "apk" },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://inkyposog-production.up.railway.app",
-        "EXPO_PUBLIC_ENTITLEMENT_KEYS": "{\"prod1\":\"mMe-kYQfZPhTej_3bX-7aTAFXyxFVXLMCRsoHvfAf5U\"}"
+        "EXPO_PUBLIC_API_URL": "https://inkypos-api.onrender.com",
+        "EXPO_PUBLIC_ENTITLEMENT_KEYS": "{\"prod1\":\"mMe-kYQfZPhTej_3bX-7aTAFXyxFVXLMCRsoHvfAf5U\",\"prod2\":\"hnYYsmHB8lFQKl-ddgkpZex4FHRDp3Ficv8645Mx0Ak\"}"
       }
     },
     "production": {
       "autoIncrement": true,
       "android": { "buildType": "app-bundle" },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://inkyposog-production.up.railway.app",
-        "EXPO_PUBLIC_ENTITLEMENT_KEYS": "{\"prod1\":\"mMe-kYQfZPhTej_3bX-7aTAFXyxFVXLMCRsoHvfAf5U\"}"
+        "EXPO_PUBLIC_API_URL": "https://inkypos-api.onrender.com",
+        "EXPO_PUBLIC_ENTITLEMENT_KEYS": "{\"prod1\":\"mMe-kYQfZPhTej_3bX-7aTAFXyxFVXLMCRsoHvfAf5U\",\"prod2\":\"hnYYsmHB8lFQKl-ddgkpZex4FHRDp3Ficv8645Mx0Ak\"}"
       }
     }
   }

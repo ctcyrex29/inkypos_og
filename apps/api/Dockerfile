@@ -2,7 +2,7 @@
 # FrankenPHP serves public/ itself, so there is no separate web server to configure.
 FROM dunglas/frankenphp:1-php8.4
 
-# pdo_pgsql for the hosted PostgreSQL database (Aiven free plan); pdo_mysql is kept for composer's platform check.
+# pdo_pgsql for the hosted PostgreSQL database (Neon); pdo_mysql is kept for composer's platform check.
 RUN install-php-extensions pdo_mysql pdo_pgsql sodium intl opcache zip
 
 # The image grants frankenphp the bind-to-low-ports capability; Render runs containers with
