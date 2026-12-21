@@ -29,6 +29,15 @@ export function backOfficeUrl(): string {
   }
 }
 
+/** The back office's origin (scheme, host and port), for opening its pages inside the app. */
+export function backOfficeOrigin(): string {
+  try {
+    return new URL(backOfficeUrl()).origin;
+  } catch {
+    return 'http://localhost:5173';
+  }
+}
+
 /**
  * Public keys that may sign entitlement documents, as JSON {"key_id": "base64url"}.
  * Produced by `php artisan inkypos:entitlement-key`.

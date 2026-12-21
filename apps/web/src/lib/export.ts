@@ -5,6 +5,8 @@
  * someone actually exports a PDF.
  */
 
+import { insideInkyPosApp, shareFile } from '@/lib/native-app';
+
 export type Cell = string | number | null;
 
 export interface ExportTable {
@@ -64,6 +66,11 @@ export function toCsv(doc: ExportDocument): string {
 }
 
 function save(blob: Blob, filename: string) {
+  // A web view inside the till app cannot download; the app saves or shares the file instead.
+  if (insideInkyPosApp()) {
+    void shareFile(blob, filename);
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

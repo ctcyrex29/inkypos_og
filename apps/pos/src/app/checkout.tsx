@@ -24,7 +24,7 @@ export default function Checkout() {
   const storeState = useLocalStore();
   const { status } = useSession();
   const sync = useSync();
-  const { cashier, touch } = useCashier();
+  const { cashier, touch, can } = useCashier();
   const store = storeState.phase === 'ready' ? storeState.store : null;
   const device = status?.phase === 'ready' ? status.device : null;
   const [data, setData] = useState<Data | null | 'missing'>(null);
@@ -73,8 +73,10 @@ export default function Checkout() {
       categories: () => store.catalogue.categories(),
       inCategory: (categoryId) => (touch(), store.catalogue.inCategory(categoryId, 60)),
       searchCustomers: (text) => (touch(), store.customers.search(text, 6)),
+      // Managers can add an unknown item straight away; the sale in progress waits on this screen.
+      ...(can('back_office') ? { addUnknownProduct: (barcode: string) => router.push({ pathname: '/backoffice', params: { barcode } }) } : {}),
     };
-  }, [store, device, cashier, touch, data, sync, orderId]);
+  }, [store, device, cashier, touch, data, sync, orderId, can, router]);
 
   if (!cashier) return <Redirect href={{ pathname: '/sign-in', params: { next: 'checkout' } }} />;
   if (status?.phase === 'ready' && !canStartSale(status.entitlement)) {

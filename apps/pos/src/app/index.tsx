@@ -3,12 +3,11 @@ import { canStartSale, hasRestaurant } from '@inkypos/core';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HomeScreen } from '@/features/home/HomeScreen';
 import { LockedScreen } from '@/features/status/LockedScreen';
 import { syncSummary } from '@/features/sync/sync-status';
-import { backOfficeUrl } from '@/services/api';
 import { useCashier } from '@/services/cashier-context';
 import { useSession } from '@/services/session-context';
 import { useLocalStore } from '@/services/store-context';
@@ -85,8 +84,8 @@ export default function Index() {
         shift: () => router.push('/shift'),
         sales: () => router.push('/sales'),
         sync: () => router.push('/sync'),
-        // The back office is the web app (apps/web); it opens in the browser.
-        backOffice: () => void Linking.openURL(backOfficeUrl()),
+        // The web back office (apps/web), inside the app for owners and managers.
+        backOffice: can('back_office') ? () => router.push('/backoffice') : null,
         printer: can('printer_settings') ? () => router.push('/printer') : null,
         diagnostics: can('view_diagnostics') ? () => router.push('/diagnostics') : null,
         openSale: (saleId) => router.push(`/receipt/${saleId}`),

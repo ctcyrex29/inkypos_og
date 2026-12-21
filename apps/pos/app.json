@@ -38,7 +38,8 @@
           "recordAudioAndroid": false
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-sharing"
     ],
     "scheme": "inkypos",
     "experiments": {

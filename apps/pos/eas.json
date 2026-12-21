@@ -9,6 +9,7 @@
       "android": { "buildType": "apk" },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://inkypos-api.onrender.com",
+        "EXPO_PUBLIC_BACKOFFICE_URL": "https://inkyposog.vercel.app/login",
         "EXPO_PUBLIC_ENTITLEMENT_KEYS": "{\"prod1\":\"mMe-kYQfZPhTej_3bX-7aTAFXyxFVXLMCRsoHvfAf5U\",\"prod2\":\"hnYYsmHB8lFQKl-ddgkpZex4FHRDp3Ficv8645Mx0Ak\"}"
       }
     },
@@ -17,6 +18,7 @@
       "android": { "buildType": "app-bundle" },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://inkypos-api.onrender.com",
+        "EXPO_PUBLIC_BACKOFFICE_URL": "https://inkyposog.vercel.app/login",
         "EXPO_PUBLIC_ENTITLEMENT_KEYS": "{\"prod1\":\"mMe-kYQfZPhTej_3bX-7aTAFXyxFVXLMCRsoHvfAf5U\",\"prod2\":\"hnYYsmHB8lFQKl-ddgkpZex4FHRDp3Ficv8645Mx0Ak\"}"
       }
     }

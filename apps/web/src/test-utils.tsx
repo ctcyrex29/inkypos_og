@@ -45,7 +45,8 @@ export function startAsManager(path: string, businessType: BusinessSession['busi
     businessType,
     userName: 'Rudo Moyo',
   };
-  sessionStorage.setItem('inkypos.web.session', JSON.stringify(session));
+  // Inside the InkyPOS app (a test that set window.ReactNativeWebView) the session is kept in localStorage.
+  (window.ReactNativeWebView ? localStorage : sessionStorage).setItem('inkypos.web.session', JSON.stringify(session));
   return render(
     <AuthProvider>
       <MemoryRouter initialEntries={[path]}>

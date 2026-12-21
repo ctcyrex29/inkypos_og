@@ -48,6 +48,8 @@ export interface CheckoutServices {
   inCategory?: (categoryId: string) => Promise<CatalogueProduct[]>;
   /** Customer lookup for naming the sale (optional). */
   searchCustomers?: (text: string) => Promise<CustomerInfo[]>;
+  /** For managers: opens the back office to add a product for a barcode the till does not know. */
+  addUnknownProduct?: (barcode: string) => void;
 }
 
 export function CheckoutScreen({
@@ -77,6 +79,10 @@ export function CheckoutScreen({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  /** What happened to the last camera scan, shown on the scanner while it stays open. */
+  const [scanStatus, setScanStatus] = useState<{ text: string; ok: boolean } | null>(null);
+  /** The last barcode that matched no product, for the manager's Add it shortcut. */
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [step, setStep] = useState<'items' | 'pay'>('items');
   const searchRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -117,6 +123,7 @@ export function CheckoutScreen({
       return;
     }
     if (!update((c) => addProduct(c, product, services.newId))) return;
+    setUnknownCode(null);
     setNotice(`Added ${product.name}`);
     searchRef.current?.focus();
   };
@@ -132,14 +139,27 @@ export function CheckoutScreen({
     if (!code) return;
     void services.findByBarcode(code).then((product) => {
       if (product) add(product);
-      else setError(`No product with barcode ${code}.`);
+      else notFound(code);
     });
   };
 
-  const lookup = async (code: string) => {
-    const product = await services.findByBarcode(code.trim());
-    if (product) add(product);
-    else setError(`No product with barcode ${code.trim()}.`);
+  const notFound = (code: string) => {
+    setError(`No product with barcode ${code}.`);
+    setUnknownCode(code);
+  };
+
+  /** A code from the camera, which stays open for the next item unless this one needs a choice or a weight. */
+  const cameraScanned = async (raw: string) => {
+    const code = raw.trim();
+    const product = await services.findByBarcode(code);
+    if (!product) {
+      notFound(code);
+      setScanStatus({ text: `No product with barcode ${code}`, ok: false });
+      return;
+    }
+    if (product.option_groups?.length || product.unit !== 'each') setScanning(false);
+    add(product);
+    setScanStatus({ text: `Added ${product.name}`, ok: true });
   };
 
   // Name search as the cashier types; scanners finish with Enter (handled by onSubmitEditing).
@@ -200,8 +220,24 @@ export function CheckoutScreen({
           />
           {query ? <IconButton icon="close" label="Clear search" onPress={() => setQuery('')} tone="ghost" size={32} /> : null}
         </View>
-        {services.cameraAvailable ? <IconButton icon="barcode-outline" label="Scan with camera" onPress={() => setScanning(true)} tone="primary" size={52} /> : null}
+        {services.cameraAvailable ? <IconButton icon="barcode-outline" label="Scan with camera" onPress={() => {
+              setScanStatus(null);
+              setScanning(true);
+            }} tone="primary" size={52} /> : null}
       </View>
+      {unknownCode && services.addUnknownProduct ? (
+        <Button
+          label={`Add ${unknownCode} as a product`}
+          icon="add-circle-outline"
+          tone="secondary"
+          onPress={() => {
+            const code = unknownCode;
+            setUnknownCode(null);
+            setError(null);
+            services.addUnknownProduct?.(code);
+          }}
+        />
+      ) : null}
       {results.length > 0 ? (
         <Card style={styles.results}>
           {results.map((p) => (
@@ -404,13 +440,7 @@ export function CheckoutScreen({
         />
       ) : null}
       {scanning ? (
-        <ScannerModal
-          onClose={() => setScanning(false)}
-          onScanned={(code) => {
-            setScanning(false);
-            void lookup(code);
-          }}
-        />
+        <ScannerModal continuous status={scanStatus} onClose={() => setScanning(false)} onScanned={(code) => void cameraScanned(code)} />
       ) : null}
     </View>
   );

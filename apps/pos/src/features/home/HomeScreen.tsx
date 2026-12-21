@@ -13,7 +13,7 @@ export interface HomeActions {
   shift: () => void;
   sales: () => void;
   sync: () => void;
-  backOffice: () => void;
+  backOffice: (() => void) | null;
   printer: (() => void) | null;
   diagnostics: (() => void) | null;
   openSale: (saleId: string) => void;
@@ -104,7 +104,7 @@ export function HomeScreen({ topInset = 0, cashier, businessName, deviceName, en
           <Tile icon="cash" label="Shift and cash" detail="Open, count, close" onPress={actions.shift} tint={colors.success} />
           <Tile icon="receipt" label="Sales" detail="Receipts and refunds" onPress={actions.sales} />
           <Tile icon={sync.icon} label="Sync" detail={sync.label} onPress={actions.sync} tint={sync.color} />
-          <Tile icon="desktop" label="Back office" detail="Opens in browser" onPress={actions.backOffice} />
+          {actions.backOffice ? <Tile icon="desktop" label="Back office" detail="Products, stock, reports" onPress={actions.backOffice} /> : null}
           {actions.printer ? <Tile icon="print" label="Printer" detail="Receipt printer" onPress={actions.printer} /> : null}
           {actions.diagnostics ? <Tile icon="pulse" label="Diagnostics" detail="Health checks" onPress={actions.diagnostics} /> : null}
         </View>

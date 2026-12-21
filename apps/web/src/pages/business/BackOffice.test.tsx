@@ -176,3 +176,80 @@ describe('customers and categories', () => {
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ name: 'Tendai Moyo', phone: '+263771234567', email: null, notes: null, active: true });
   });
 });
+
+describe('products inside the InkyPOS app', () => {
+  /** Pretends to be the till app: every scan request is answered with the next code. */
+  function insideApp(codes: string[]) {
+    const messages: { type: string; id: string }[] = [];
+    window.ReactNativeWebView = {
+      postMessage: (raw: string) => {
+        const message = JSON.parse(raw) as { type: string; id: string };
+        messages.push(message);
+        if (message.type === 'scan') {
+          setTimeout(() => window.dispatchEvent(new CustomEvent('inkypos:native', { detail: { id: message.id, code: codes.shift() ?? null } })), 0);
+        }
+      },
+    };
+    return messages;
+  }
+
+  afterEach(() => {
+    delete window.ReactNativeWebView;
+    localStorage.clear();
+  });
+
+  it('scans a known item to edit it and an unknown one to add it', async () => {
+    insideApp(['6001234567890', '6009999999999']);
+    serve(on('/products', [{ ...bread, barcodes: ['6001234567890'] }]), on('/categories', []));
+    startAsManager('/app/products');
+    await screen.findByText('White bread');
+
+    await userEvent.click(screen.getByRole('button', { name: /Scan a product/ }));
+    expect(await screen.findByRole('dialog', { name: 'Edit White bread' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await userEvent.click(screen.getByRole('button', { name: /Scan a product/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'New product' });
+    expect(within(dialog).getByLabelText('Barcodes')).toHaveValue('6009999999999');
+  });
+
+  it('adds scanned barcodes to the form and warns when one is already used', async () => {
+    insideApp(['6001234567890']);
+    serve(on('/products', [{ ...bread, barcodes: ['6001234567890'] }]), on('/categories', []));
+    startAsManager('/app/products');
+    await screen.findByText('White bread');
+    await userEvent.click(screen.getByRole('button', { name: /New product/ }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Scan$/ }));
+    await waitFor(() => expect(within(dialog).getByLabelText('Barcodes')).toHaveValue('6001234567890'));
+    expect(within(dialog).getByText('6001234567890 is already on White bread.')).toBeInTheDocument();
+  });
+
+  it('opens a new product for a barcode the till did not know', async () => {
+    insideApp([]);
+    serve(on('/products', []), on('/categories', []));
+    startAsManager('/app/products?barcode=6005555555555');
+    const dialog = await screen.findByRole('dialog', { name: 'New product' });
+    expect(within(dialog).getByLabelText('Barcodes')).toHaveValue('6005555555555');
+  });
+});
+
+describe('save and add another', () => {
+  it('saves a product and opens an empty form for the next one', async () => {
+    const calls = serve(on('/products', { ...bread, product_id: id(62), sku: 'MILK', name: 'Milk' }, 'POST'), on('/products', []), on('/categories', []));
+    startAsManager('/app/products');
+    await userEvent.click(await screen.findByRole('button', { name: /New product/ }));
+    let dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Milk');
+    await userEvent.type(within(dialog).getByLabelText('SKU'), 'MILK');
+    await userEvent.type(within(dialog).getByLabelText('Price'), '1.50');
+    await userEvent.type(within(dialog).getByLabelText('Barcodes'), '600111');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
+
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1));
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ name: 'Milk', barcodes: ['600111'] });
+    dialog = await screen.findByRole('dialog', { name: 'New product' });
+    await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue(''));
+    expect(within(dialog).getByLabelText('Barcodes')).toHaveValue('');
+  });
+});

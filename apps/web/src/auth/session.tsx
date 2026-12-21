@@ -1,11 +1,14 @@
 import type { ApiClient, BusinessType, PlatformUser, Session } from '@inkypos/core';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { makeClient } from '@/lib/api';
+import { insideInkyPosApp } from '@/lib/native-app';
 
 /**
  * Who is signed in to the web app: a business manager (back office) or a
  * member of Inkgenius Technologies staff (platform portal). Kept in
  * sessionStorage, so it survives a page reload but ends with the browser tab.
+ * Inside the InkyPOS app the till's own lock protects the phone, so there it is
+ * kept in localStorage and the manager does not sign in each time they open it.
  */
 export interface BusinessSession {
   kind: 'business';
@@ -38,9 +41,11 @@ export type BusinessSignIn =
 
 const STORAGE_KEY = 'inkypos.web.session';
 
+const storage = (): Storage => (insideInkyPosApp() ? localStorage : sessionStorage);
+
 function load(): WebSession | null {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const raw = storage().getItem(STORAGE_KEY);
     return raw ? (JSON.parse(raw) as WebSession) : null;
   } catch {
     return null;
@@ -49,8 +54,8 @@ function load(): WebSession | null {
 
 function store(session: WebSession | null) {
   try {
-    if (session) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
-    else sessionStorage.removeItem(STORAGE_KEY);
+    if (session) storage().setItem(STORAGE_KEY, JSON.stringify(session));
+    else storage().removeItem(STORAGE_KEY);
   } catch {
     // Private windows may refuse storage; the session then lasts until reload.
   }

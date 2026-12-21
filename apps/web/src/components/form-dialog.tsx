@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,6 +14,7 @@ export function FormDialog({
   title,
   description,
   submitLabel,
+  submitAgainLabel,
   destructive,
   wide,
   onClose,
@@ -23,20 +24,25 @@ export function FormDialog({
   title: string;
   description?: string;
   submitLabel: string;
+  /** A second save button for entering several in a row; onSubmit is told which was pressed. */
+  submitAgainLabel?: string;
   destructive?: boolean;
   wide?: boolean;
   onClose: () => void;
-  onSubmit: (form: FormData) => Promise<void>;
+  onSubmit: (form: FormData, options: { again: boolean }) => Promise<void>;
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const again = useRef(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    if (submitter) again.current = false;
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(new FormData(e.currentTarget));
+      await onSubmit(new FormData(e.currentTarget), { again: again.current });
     } catch (err) {
       setError(describeError(err));
     } finally {
@@ -61,6 +67,20 @@ export function FormDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
+            {submitAgainLabel ? (
+              // type=button, so Enter (and a scanner's Enter) still means the main save.
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={(e) => {
+                  again.current = true;
+                  e.currentTarget.form?.requestSubmit();
+                }}
+              >
+                {submitAgainLabel}
+              </Button>
+            ) : null}
             <Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={busy}>
               {busy ? <Loader2 className="animate-spin" /> : null} {submitLabel}
             </Button>

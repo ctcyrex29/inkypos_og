@@ -1,8 +1,18 @@
 import { uuidv7, type Cart, type CatalogueProduct, type PaymentMethodInfo } from '@inkypos/core';
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { act, render, screen, userEvent } from '@testing-library/react-native';
 import { CheckoutScreen, type CheckoutServices } from './CheckoutScreen';
 
-jest.mock('./ScannerModal', () => ({ ScannerModal: () => null }));
+/** The camera scanner as last rendered (null while closed), so tests can feed it codes. */
+const camera: { current: { onScanned: (code: string) => void; onClose: () => void; continuous?: boolean; status?: { text: string; ok: boolean } | null } | null } = { current: null };
+jest.mock('./ScannerModal', () => ({
+  ScannerModal: (props: NonNullable<typeof camera.current>) => {
+    camera.current = props;
+    return null;
+  },
+}));
+beforeEach(() => {
+  camera.current = null;
+});
 
 const product = (name: string, price: number, barcode: string, extra: Partial<CatalogueProduct> = {}): CatalogueProduct => ({
   product_id: uuidv7(), sku: name, name, unit: 'each', unit_price_minor: price, tax_code: 'VAT15', tax_rate_bp: 1500,
@@ -45,6 +55,46 @@ async function scan(user: ReturnType<typeof userEvent.setup>, code: string) {
 }
 
 describe('CheckoutScreen', () => {
+  it('keeps the camera open to scan item after item, and closes it for a weighed item', async () => {
+    const user = userEvent.setup();
+    const { services, onCompleted } = setup();
+    services.cameraAvailable = true;
+    await render(<CheckoutScreen services={services} onCompleted={onCompleted} />);
+
+    await user.press(screen.getByLabelText('Scan with camera'));
+    expect(camera.current?.continuous).toBe(true);
+    await act(async () => camera.current!.onScanned('2000000000015'));
+    await act(async () => camera.current!.onScanned('2000000000015'));
+    expect(camera.current?.status).toEqual({ text: 'Added White bread 700g', ok: true });
+    await act(async () => camera.current!.onScanned('123'));
+    expect(camera.current?.status).toEqual({ text: 'No product with barcode 123', ok: false });
+    expect(await screen.findByText('2 × USD 1.20')).toBeOnTheScreen();
+
+    // Rice is sold by weight: the scanner closes so the cashier can enter it.
+    await act(async () => camera.current!.onScanned('2000000000060'));
+    expect(screen.queryByLabelText('Scan with camera')).toBeOnTheScreen();
+    expect(await screen.findByText(/Enter the weight|kg/)).toBeOnTheScreen();
+  });
+
+  it('lets a manager add an unknown barcode as a product', async () => {
+    const user = userEvent.setup();
+    const { services, onCompleted } = setup();
+    services.addUnknownProduct = jest.fn();
+    await render(<CheckoutScreen services={services} onCompleted={onCompleted} />);
+    await scan(user, '6009999999999');
+    await user.press(await screen.findByText('Add 6009999999999 as a product'));
+    expect(services.addUnknownProduct).toHaveBeenCalledWith('6009999999999');
+  });
+
+  it('offers no Add shortcut to a cashier', async () => {
+    const user = userEvent.setup();
+    const { services, onCompleted } = setup();
+    await render(<CheckoutScreen services={services} onCompleted={onCompleted} />);
+    await scan(user, '6009999999999');
+    expect(await screen.findByText('No product with barcode 6009999999999.')).toBeOnTheScreen();
+    expect(screen.queryByText(/as a product/)).toBeNull();
+  });
+
   it('adds items from a keyboard-style scanner and reports unknown barcodes', async () => {
     const user = userEvent.setup();
     const { services, onCompleted } = setup();

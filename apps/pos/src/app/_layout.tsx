@@ -38,6 +38,7 @@ export default function RootLayout() {
               <Stack.Screen name="orders" options={{ title: 'Orders' }} />
               <Stack.Screen name="order/[orderId]" options={{ title: 'Order' }} />
               <Stack.Screen name="kitchen" options={{ title: 'Kitchen' }} />
+              <Stack.Screen name="backoffice" options={{ title: 'Back office' }} />
             </Stack>
             {/* Above every screen: nothing on the till is reachable until someone unlocks it. */}
             <AppLock />

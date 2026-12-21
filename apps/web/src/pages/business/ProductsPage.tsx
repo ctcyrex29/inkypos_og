@@ -1,6 +1,7 @@
 import { fromDrafts, toDrafts, type BackOfficeProduct, type CategoryInfo, type GroupDraft, type ProductInput, type RecipeItemInput } from '@inkypos/core';
-import { ChefHat, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { ChefHat, Pencil, Plus, ScanBarcode, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth, useBusinessSession } from '@/auth/session';
 import { PageHeader } from '@/components/page-header';
 import { DataTable } from '@/components/data-table';
@@ -14,9 +15,13 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { describeError, money, parseMoney, parseQty, qty } from '@/lib/api';
+import { addBarcode, insideInkyPosApp, scanBarcode } from '@/lib/native-app';
 import { useLoad } from '@/lib/use-load';
 
 const NO_CATEGORY = 'none';
+
+/** A product being added; `barcode` comes from a scan, `n` starts a fresh form for each one. */
+type NewProduct = { kind: 'new'; barcode?: string; n: number };
 
 /** Products and prices; tills receive changes on their next sync. */
 export function ProductsPage() {
@@ -24,11 +29,30 @@ export function ProductsPage() {
   const session = useBusinessSession();
   const restaurant = session.businessType !== 'retail';
   const [category, setCategory] = useState('all');
-  const [editing, setEditing] = useState<BackOfficeProduct | 'new' | null>(null);
+  const [editing, setEditing] = useState<BackOfficeProduct | NewProduct | null>(null);
+  const startNew = (barcode?: string) => setEditing((e) => ({ kind: 'new', barcode, n: (e && 'kind' in e ? e.n : 0) + 1 }));
+  const inApp = insideInkyPosApp();
+  // The till app opens /app/products?barcode=<code> for a barcode it does not know.
+  const [params, setParams] = useSearchParams();
+  const linkedBarcode = params.get('barcode');
+  useEffect(() => {
+    if (!linkedBarcode) return;
+    startNew(linkedBarcode);
+    setParams({}, { replace: true });
+  }, [linkedBarcode, setParams]);
   const [recipeFor, setRecipeFor] = useState<BackOfficeProduct | null>(null);
 
   const products = useLoad(useCallback(() => client.listProducts('', category === 'all' ? undefined : category), [client, category]));
   const categories = useLoad(useCallback(() => client.listCategories(), [client]));
+  const withBarcode = (code: string) => (products.data ?? []).find((p) => p.barcodes.includes(code));
+  /** Scan an item: open it if it is already a product, otherwise start a new product with its barcode. */
+  const scanProduct = async () => {
+    const code = await scanBarcode();
+    if (!code) return;
+    const known = withBarcode(code);
+    if (known) setEditing(known);
+    else startNew(code);
+  };
   const categoryName = (id: string | null | undefined) => (id ? (categories.data?.find((c) => c.id === id)?.name ?? '—') : '—');
 
   return (
@@ -38,9 +62,16 @@ export function ProductsPage() {
         description="Prices are in your business currency, tax included unless you say otherwise."
         action={{
           label: 'New product',
-          onClick: () => setEditing('new'),
+          onClick: () => startNew(),
           variant: 'default',
         }}
+        secondary={
+          inApp ? (
+            <Button variant="outline" onClick={() => void scanProduct()}>
+              <ScanBarcode /> Scan a product
+            </Button>
+          ) : undefined
+        }
       />
       <div className="flex flex-wrap gap-2">
         <div className="flex-1 min-w-56">
@@ -141,19 +172,27 @@ export function ProductsPage() {
         searchableColumns={['name', 'sku']}
         rowKey="product_id"
         pageSize={15}
-        emptyState={<EmptyTableState onAdd={() => setEditing('new')} />}
+        emptyState={<EmptyTableState onAdd={() => startNew()} />}
       />
       {editing ? (
         <ProductDialog
-          product={editing === 'new' ? null : editing}
+          key={'kind' in editing ? `new-${editing.n}` : editing.product_id}
+          product={'kind' in editing ? null : editing}
+          initialBarcode={'kind' in editing ? editing.barcode : undefined}
+          barcodeOwner={(code) => {
+            const owner = withBarcode(code);
+            return owner && ('kind' in editing || owner.product_id !== editing.product_id) ? owner.name : null;
+          }}
           categories={categories.data ?? []}
           showOptions={restaurant}
           onClose={() => setEditing(null)}
-          onSave={async (input) => {
-            const saved = editing === 'new' ? await client.createProduct(input) : await client.updateProduct(editing.product_id, input);
+          onSave={async (input, again) => {
+            const isNew = 'kind' in editing;
+            const saved = isNew ? await client.createProduct(input) : await client.updateProduct(editing.product_id, input);
             const list = products.data ?? [];
-            products.setData(editing === 'new' ? [saved, ...list] : list.map((x) => (x.product_id === saved.product_id ? saved : x)));
-            setEditing(null);
+            products.setData(isNew ? [saved, ...list] : list.map((x) => (x.product_id === saved.product_id ? saved : x)));
+            if (again) startNew();
+            else setEditing(null);
           }}
         />
       ) : null}
@@ -164,17 +203,25 @@ export function ProductsPage() {
 
 function ProductDialog({
   product,
+  initialBarcode,
+  barcodeOwner,
   categories,
   showOptions,
   onClose,
   onSave,
 }: {
   product: BackOfficeProduct | null;
+  initialBarcode?: string;
+  /** The name of another product that already has this barcode, or null. */
+  barcodeOwner: (code: string) => string | null;
   categories: CategoryInfo[];
   showOptions: boolean;
   onClose: () => void;
-  onSave: (input: ProductInput) => Promise<void>;
+  onSave: (input: ProductInput, again: boolean) => Promise<void>;
 }) {
+  const [barcodes, setBarcodes] = useState(() => product?.barcodes.join(', ') ?? initialBarcode ?? '');
+  const taken = barcodes.split(/[\s,]+/).filter(Boolean).map((c) => ({ code: c, owner: barcodeOwner(c) })).filter((x) => x.owner);
+  const inApp = insideInkyPosApp();
   const [unit, setUnit] = useState(product?.unit ?? 'each');
   const [active, setActive] = useState(product?.active ?? true);
   const [taxInclusive, setTaxInclusive] = useState(product?.tax_inclusive ?? true);
@@ -188,9 +235,10 @@ function ProductDialog({
       title={product ? `Edit ${product.name}` : 'New product'}
       description="Tills receive changes on their next sync. Cost and low-stock level stay in the back office."
       submitLabel="Save product"
+      submitAgainLabel={product ? undefined : 'Save and add another'}
       wide
       onClose={onClose}
-      onSubmit={async (f) => {
+      onSubmit={async (f, { again }) => {
         const text = (k: string) => String(f.get(k) ?? '').trim();
         const price = parseMoney(text('price'));
         const rate = Number(text('tax_rate'));
@@ -203,7 +251,8 @@ function ProductDialog({
         if (reorder === null && text('reorder') !== '') throw new Error('Enter the low-stock level as a quantity, e.g. 5 or 2.5.');
         const optionGroups = showOptions ? fromDrafts(groups, product?.option_groups) : undefined;
         if (typeof optionGroups === 'string') throw new Error(optionGroups);
-        await onSave({
+        await onSave(
+          {
           name: text('name'),
           sku: text('sku'),
           unit_price_minor: price,
@@ -218,7 +267,9 @@ function ProductDialog({
           reorder_level_milli: reorder,
           track_stock: trackStock,
           ...(optionGroups ? { option_groups: optionGroups } : {}),
-        });
+          },
+          again,
+        );
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -281,7 +332,26 @@ function ProductDialog({
         </div>
         <div className="space-y-2 sm:col-span-2">
           <Label htmlFor="barcodes">Barcodes</Label>
-          <Input id="barcodes" name="barcodes" defaultValue={product?.barcodes.join(', ')} placeholder="Separate several with commas" />
+          <div className="flex gap-2">
+            <Input
+              id="barcodes"
+              name="barcodes"
+              value={barcodes}
+              onChange={(e) => setBarcodes(e.target.value)}
+              placeholder={inApp ? 'Tap Scan, or type them' : 'Scan or type; separate several with commas'}
+              autoComplete="off"
+            />
+            {inApp ? (
+              <Button type="button" variant="outline" onClick={() => void scanBarcode().then((code) => code && setBarcodes((b) => addBarcode(b, code)))}>
+                <ScanBarcode /> Scan
+              </Button>
+            ) : null}
+          </div>
+          {taken.map((t) => (
+            <p key={t.code} className="text-xs text-destructive">
+              {t.code} is already on {t.owner}.
+            </p>
+          ))}
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
