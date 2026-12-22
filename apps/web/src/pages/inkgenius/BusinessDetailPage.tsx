@@ -1,7 +1,7 @@
 import type { BusinessDetail } from '@inkypos/core';
-import { ArrowLeft, Copy, KeyRound, Loader2, ShieldOff } from 'lucide-react';
+import { ArrowLeft, Copy, KeyRound, Loader2, ShieldOff, Trash2 } from 'lucide-react';
 import { useCallback, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/auth/session';
 import { PageHeader } from '@/components/page-header';
 import { StatCard } from '@/components/app-shell';
@@ -26,6 +26,9 @@ export function BusinessDetailPage() {
   const [message, setMessage] = useState<{ ok: boolean; title?: string; text: string; secret?: string } | null>(null);
   const [suspending, setSuspending] = useState(false);
   const [revoking, setRevoking] = useState<{ id: string; name: string } | null>(null);
+  const [deletingPerson, setDeletingPerson] = useState<{ id: string; name: string } | null>(null);
+  const [deletingBusiness, setDeletingBusiness] = useState(false);
+  const navigate = useNavigate();
   const b = detail.data;
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -146,6 +149,11 @@ export function BusinessDetailPage() {
                         <KeyRound /> Reset password
                       </Button>
                     ) : null}
+                    {can('accounts.delete') ? (
+                      <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setDeletingPerson({ id: s.id, name: s.name })}>
+                        <Trash2 /> Delete account
+                      </Button>
+                    ) : null}
                   </TableCell>
                 </TableRow>
               ))}
@@ -218,6 +226,54 @@ export function BusinessDetailPage() {
         </Card>
       ) : null}
 
+      {can('accounts.delete') ? (
+        <Card className="border-destructive/40">
+          <CardHeader>
+            <CardTitle className="text-destructive">Delete this business</CardTitle>
+            <CardDescription>
+              For a deletion request under data-protection law. Removes the business, its sales, products, stock, customers, tills and the accounts of
+              people who work only here. It cannot be undone; download any records the owner must keep (e.g. for ZIMRA) first.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="destructive" onClick={() => setDeletingBusiness(true)}>
+              <Trash2 /> Delete business
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {deletingPerson ? (
+        <SimpleForm
+          title={`Delete ${deletingPerson.name}'s account?`}
+          description="Removes their sign-in, PIN and personal details from every business they work in. Sales they made stay in the books under 'Deleted person'. This cannot be undone."
+          submit="Delete account"
+          destructive
+          fields={[]}
+          onClose={() => setDeletingPerson(null)}
+          onSubmit={async () => {
+            await client.platform.deletePerson(b.id, deletingPerson.id);
+            setDeletingPerson(null);
+            setMessage({ ok: true, text: `${deletingPerson.name}'s account is deleted. Tills remove them on their next sync.` });
+            await detail.reload();
+          }}
+        />
+      ) : null}
+      {deletingBusiness ? (
+        <SimpleForm
+          title={`Delete ${b.name} for good?`}
+          description="Everything the business owns is deleted and cannot be recovered. Its tills stop working. Type the business name to confirm."
+          submit="Delete business"
+          destructive
+          fields={[{ name: 'confirm', label: 'Business name', placeholder: b.name }]}
+          onClose={() => setDeletingBusiness(false)}
+          onSubmit={async (v) => {
+            if ((v.confirm ?? '').trim() !== b.name) throw new Error(`Type ${b.name} exactly to confirm.`);
+            await client.platform.deleteBusiness(b.id, v.confirm!.trim());
+            navigate('/inkgenius/businesses', { replace: true });
+          }}
+        />
+      ) : null}
       {suspending ? (
         <SimpleForm
           title={`Suspend ${b.name}?`}

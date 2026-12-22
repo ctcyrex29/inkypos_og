@@ -394,6 +394,12 @@ export function createApiClient(options: ApiClientOptions) {
           path: `/platform/businesses/${encodeURIComponent(tenantId)}/staff/${encodeURIComponent(userId)}/reset-password`,
           data: temporaryPasswordSchema,
         }),
+      /** Deletes the business and everything it owns, for good (Administrators). confirmName must match the business name exactly. */
+      deleteBusiness: (tenantId: string, confirmName: string) =>
+        request({ method: 'DELETE', path: `/platform/businesses/${encodeURIComponent(tenantId)}`, body: { confirm_name: confirmName }, data: z.object({ deleted: z.boolean() }) }),
+      /** Deletes a person's account from every business (Administrators). */
+      deletePerson: (tenantId: string, userId: string) =>
+        request({ method: 'DELETE', path: `/platform/businesses/${encodeURIComponent(tenantId)}/staff/${encodeURIComponent(userId)}`, data: z.object({ deleted: z.boolean() }) }),
       revokeTill: (tenantId: string, deviceId: string, reason: string) =>
         request({
           method: 'POST',

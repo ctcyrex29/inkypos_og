@@ -13,4 +13,6 @@ enum PlatformPermission: string
     case ManageDevices = 'devices.manage';
     case ViewAudit = 'audit.view';
     case ManagePlatformUsers = 'platform_users.manage';
+    /** Delete a person's account or a whole business (data-protection requests). Administrators only. */
+    case DeleteAccounts = 'accounts.delete';
 }

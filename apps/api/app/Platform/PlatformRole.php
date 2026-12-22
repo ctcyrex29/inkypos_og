@@ -16,6 +16,7 @@ namespace App\Platform;
  *   tills (devices)       x                 x
  *   activity log          x       x         x
  *   Inkgenius staff       x
+ *   delete accounts       x
  */
 enum PlatformRole: string
 {
@@ -32,7 +33,7 @@ enum PlatformRole: string
             PlatformPermission::SupportBusinesses => in_array($this, [self::Administrator, self::Support], true),
             PlatformPermission::ManageDevices => in_array($this, [self::Administrator, self::Technician], true),
             PlatformPermission::ViewAudit => $this !== self::Accounts,
-            PlatformPermission::ManagePlatformUsers => $this === self::Administrator,
+            PlatformPermission::ManagePlatformUsers, PlatformPermission::DeleteAccounts => $this === self::Administrator,
         };
     }
 

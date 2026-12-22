@@ -84,6 +84,18 @@ describe('business sign-in', () => {
     expect(await screen.findByText(/Cashiers sign in on the till with their PIN/)).toBeInTheDocument();
   });
 
+  it('hides the Inkgenius staff sign-in behind three taps on the logo', async () => {
+    serve();
+    await start('/login');
+    expect(screen.queryByText(/staff sign-in/i)).toBeNull();
+    const logo = screen.getAllByAltText('InkyPOS')[0]!;
+    await userEvent.click(logo);
+    await userEvent.click(logo);
+    expect(screen.getByText('Sign in to your business')).toBeInTheDocument();
+    await userEvent.click(logo);
+    expect(await screen.findByText('Inkgenius staff sign-in')).toBeInTheDocument();
+  });
+
   it('shows a wrong password plainly', async () => {
     serve(on('/auth/login', { error: { code: 'unauthenticated', message: 'Invalid email or password.' } }, 401));
     await start('/login');
@@ -128,6 +140,44 @@ describe('Inkgenius portal', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Activate' }));
     expect(await screen.findByText(/Mbare Hardware is active/)).toBeInTheDocument();
     await waitFor(() => expect(calls.some((c) => c.url.endsWith(`/platform/businesses/${id(3)}/activate`))).toBe(true));
+  });
+
+  it('lets an administrator delete a person and then the whole business', async () => {
+    const detail = {
+      id: id(3), name: 'Mbare Hardware', status: 'active', status_reason: null, business_type: 'retail', created_at: later, activated_at: later, subscription: null,
+      staff: [
+        { id: id(4), name: 'Tendai', email: 't@shop.test', role: 'manager', active: true, till_only: false, has_pin: true },
+        { id: id(5), name: 'Rudo', email: null, role: 'cashier', active: true, till_only: true, has_pin: true },
+      ],
+      tills: [], branches: 1, activity: [],
+    };
+    const calls = serve(
+      on('/platform/auth/login', staff('administrator', ['businesses.view', 'accounts.delete'])),
+      (url, init) => (init.method === 'DELETE' ? { body: { deleted: true } } : undefined),
+      on(`/platform/businesses/${id(3)}`, detail),
+      on('/platform/businesses', [{ ...detail, staff: 2, tills: 0 }]),
+    );
+    await start('/inkgenius/login');
+    await userEvent.type(screen.getByLabelText('Work email'), 't@inkgenius.test');
+    await userEvent.type(screen.getByLabelText('Password'), 'long enough pass');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await screen.findByText('Welcome, Tariro');
+    await userEvent.click(screen.getAllByRole('link', { name: /Businesses/ })[0]!);
+    await userEvent.click((await screen.findAllByText('Mbare Hardware'))[0]!);
+
+    const rows = await screen.findAllByRole('button', { name: /Delete account/ });
+    await userEvent.click(rows[1]!);
+    await userEvent.click(await screen.findByRole('button', { name: 'Delete account' }));
+    expect(await screen.findByText(/Rudo's account is deleted/)).toBeInTheDocument();
+    expect(calls.some((c) => c.url.endsWith(`/platform/businesses/${id(3)}/staff/${id(5)}`))).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: /Delete business/ }));
+    await userEvent.type(screen.getByLabelText('Business name'), 'Mbare');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Delete business' }).at(-1)!);
+    expect(await screen.findByText(/Type Mbare Hardware exactly/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Business name'), ' Hardware');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Delete business' }).at(-1)!);
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith(`/platform/businesses/${id(3)}`) && c.body)?.body).toEqual({ confirm_name: 'Mbare Hardware' }));
   });
 
   it('sends people who are not signed in to the right sign-in page', async () => {

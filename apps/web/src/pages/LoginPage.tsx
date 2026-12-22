@@ -72,13 +72,12 @@ export function LoginPage() {
     <AuthLayout
       title="Sign in to your business"
       subtitle="Managers manage products, staff, tills and reports here."
+      // Inkgenius staff: tap the logo three times for the staff sign-in (no visible link for customers).
+      onLogoTripleTap={() => navigate('/inkgenius/login')}
       footer={
         <div className="space-y-2">
           <p>
             New to InkyPOS? <Link to="/signup" className="font-medium text-primary hover:underline">Register your business</Link>
-          </p>
-          <p>
-            <Link to="/inkgenius/login" className="hover:underline">Inkgenius Technologies staff sign-in</Link>
           </p>
         </div>
       }

@@ -12,6 +12,8 @@ use App\Models\Membership;
 use App\Models\Subscription;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Platform\AccountEraser;
+use App\Platform\PlatformPermission;
 use App\Support\ApiResponse;
 use App\Support\EmailInput;
 use App\Support\Like;
@@ -77,7 +79,7 @@ class BusinessController extends Controller
             'has_pin' => $m->hasPin(),
         ])->sortBy('name')->values();
         $devices = Device::where('tenant_id', $t->id)->orderByDesc('created_at')->get()->map->toApi()->values();
-        $canAudit = $request->user()->allows(\App\Platform\PlatformPermission::ViewAudit);
+        $canAudit = $request->user()->allows(PlatformPermission::ViewAudit);
         $activity = $canAudit ? DB::table('audit_logs')->where('tenant_id', $t->id)->orderByDesc('created_at')->limit(30)
             ->get(['action', 'actor_type', 'created_at'])->map(fn ($r) => (array) $r)->values() : [];
 
@@ -207,6 +209,35 @@ class BusinessController extends Controller
         });
 
         return ApiResponse::ok($model->toApi());
+    }
+
+    /**
+     * DELETE /platform/businesses/{tenant} {confirm_name} — the business and everything it owns, for good
+     * (Administrators). The exact business name must be typed to confirm.
+     */
+    public function destroy(Request $request, string $tenant, AccountEraser $eraser): JsonResponse
+    {
+        $t = $this->find($tenant);
+        $data = $request->validate(['confirm_name' => ['required', 'string', 'max:120']]);
+        if (trim($data['confirm_name']) !== $t->name) {
+            throw new ApiException('validation_failed', 'Type the business name exactly as shown to confirm.', 422);
+        }
+        $eraser->eraseBusiness($t);
+
+        return ApiResponse::ok(['deleted' => true]);
+    }
+
+    /** DELETE /platform/businesses/{tenant}/staff/{user} — a person's account, from every business (Administrators). */
+    public function destroyPerson(Request $request, string $tenant, string $user, AccountEraser $eraser): JsonResponse
+    {
+        $t = $this->find($tenant);
+        $membership = Str::isUuid($user) ? Membership::with('user')->where('tenant_id', $t->id)->where('user_id', $user)->first() : null;
+        if (! $membership) {
+            throw new ApiException('not_found', 'No person by that id in this business.', 404);
+        }
+        $eraser->eraseUser($membership->user, $t->id);
+
+        return ApiResponse::ok(['deleted' => true]);
     }
 
     /** GET /platform/plans */

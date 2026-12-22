@@ -188,6 +188,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::patch('businesses/{tenant}/subscription', [BusinessController::class, 'updateSubscription'])->middleware('platform:subscriptions.manage')->name('businesses.subscription');
             Route::post('businesses/{tenant}/staff/{user}/reset-password', [BusinessController::class, 'resetManagerPassword'])->middleware('platform:businesses.support')->name('businesses.reset-password');
             Route::post('businesses/{tenant}/tills/{device}/revoke', [BusinessController::class, 'revokeTill'])->middleware('platform:devices.manage')->name('businesses.revoke-till');
+            Route::delete('businesses/{tenant}', [BusinessController::class, 'destroy'])->middleware(['platform:accounts.delete', 'throttle:auth'])->name('businesses.destroy');
+            Route::delete('businesses/{tenant}/staff/{user}', [BusinessController::class, 'destroyPerson'])->middleware(['platform:accounts.delete', 'throttle:auth'])->name('businesses.staff.destroy');
             Route::get('plans', [BusinessController::class, 'plans'])->middleware('platform:businesses.view')->name('plans');
 
             Route::get('users', [PlatformUserController::class, 'index'])->middleware('platform:platform_users.manage')->name('users.index');

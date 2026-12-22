@@ -21,6 +21,7 @@ export const platformPermissionSchema = z.enum([
   'devices.manage',
   'audit.view',
   'platform_users.manage',
+  'accounts.delete',
 ]);
 export type PlatformPermission = z.infer<typeof platformPermissionSchema>;
 
