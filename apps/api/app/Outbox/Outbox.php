@@ -21,7 +21,8 @@ final class Outbox
     public const MAX_ATTEMPTS = 5;
 
     /**
-     * Queues an email and tries to deliver it straight away.
+     * Queues an email and tries to deliver it straight away, or, inside a
+     * database transaction, once it commits (so a rolled-back change sends nothing).
      *
      * @param  array{heading?: string, lines: list<string>, action?: array{label: string, url: string}, footer?: string}  $content
      */
@@ -33,7 +34,7 @@ final class Outbox
             'template' => $template, 'subject' => mb_substr($subject, 0, 200), 'payload' => json_encode($content),
             'status' => 'pending', 'attempts' => 0, 'created_at' => now(), 'updated_at' => now(),
         ]);
-        $this->deliver($id);
+        DB::afterCommit(fn () => $this->deliver($id));
 
         return $id;
     }

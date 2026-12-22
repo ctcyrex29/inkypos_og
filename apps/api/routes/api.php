@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\DeviceAuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\EntitlementController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\PaymentConfirmationController;
 use App\Http\Controllers\Api\V1\Platform\BusinessController;
 use App\Http\Controllers\Api\V1\Platform\PlatformAuthController;
@@ -38,6 +39,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('auth/signup', [AuthController::class, 'signup'])->name('auth.signup');
         Route::post('auth/login', [AuthController::class, 'login'])->name('auth.login');
         Route::post('auth/refresh', [AuthController::class, 'refresh'])->name('auth.refresh');
+        Route::post('auth/forgot-password', [PasswordResetController::class, 'forgot'])->name('auth.password.forgot');
+        Route::post('auth/reset-password', [PasswordResetController::class, 'reset'])->name('auth.password.reset');
         Route::post('auth/device/challenge', [DeviceAuthController::class, 'challenge'])->name('auth.device.challenge');
         Route::post('auth/device/token', [DeviceAuthController::class, 'token'])->name('auth.device.token');
     });

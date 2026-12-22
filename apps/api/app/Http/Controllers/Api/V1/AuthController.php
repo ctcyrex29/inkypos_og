@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Accounts\AccountMail;
 use App\Audit\Audit;
 use App\Auth\TokenIssuer;
 use App\Http\ApiException;
@@ -21,7 +22,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
-    public function __construct(private readonly TokenIssuer $tokens) {}
+    public function __construct(private readonly TokenIssuer $tokens, private readonly AccountMail $mail) {}
 
     /**
      * Creates a business, its first manager and a trial subscription. The business
@@ -42,9 +43,14 @@ class AuthController extends Controller
 
         $status = config('inkypos.signup.requires_activation') ? 'pending' : 'active';
         [$user, $tokens] = DB::transaction(function () use ($data, $provisioner, $status) {
-            ['manager' => $user] = $provisioner->create($data['business_name'], $data['name'], $data['email'], $data['password'], $status, $data['business_type'] ?? 'retail');
+            ['tenant' => $tenant, 'manager' => $user] = $provisioner->create($data['business_name'], $data['name'], $data['email'], $data['password'], $status, $data['business_type'] ?? 'retail');
 
-            return [$user, $this->tokens->issue($user, $data['device_name'])];
+            $tokens = $this->tokens->issue($user, $data['device_name']);
+            $this->mail->welcome($user, $tenant);
+            // Remember this device, so later sign-ins from it are not reported as new.
+            $this->mail->signedIn($user, $data['device_name'], request()->userAgent(), request()->ip());
+
+            return [$user, $tokens];
         });
 
         return ApiResponse::ok($this->session($user, $tokens), 201);
@@ -68,8 +74,9 @@ class AuthController extends Controller
             throw ApiException::unauthenticated('Invalid email or password.');
         }
 
-        $tokens = DB::transaction(function () use ($user, $data) {
+        $tokens = DB::transaction(function () use ($user, $data, $request) {
             Audit::record('auth.login', $user, actor: $user);
+            $this->mail->signedIn($user, $data['device_name'], $request->userAgent(), $request->ip());
 
             return $this->tokens->issue($user, $data['device_name']);
         });
@@ -115,6 +122,7 @@ class AuthController extends Controller
             $user->forceFill(['password' => $data['password'], 'password_must_change' => false])->save();
             $this->tokens->revokeOtherSessions($user, $request->user()->currentAccessToken());
             Audit::record('auth.password_changed', $user, actor: $user);
+            $this->mail->passwordChanged($user);
         });
 
         return ApiResponse::ok(['user' => $user->toApi(), 'memberships' => $user->membershipsForApi()]);

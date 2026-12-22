@@ -2,6 +2,7 @@
 
 namespace App\Platform;
 
+use App\Accounts\AccountMail;
 use App\Audit\Audit;
 use App\Auth\Role;
 use App\Catalogue\Catalogue;
@@ -42,13 +43,19 @@ class AccountEraser
             }
         }
 
-        DB::transaction(function () use ($user, $memberships, $auditTenantId) {
+        $contact = $user->email !== null ? ['email' => $user->email, 'name' => $user->name] : null;
+
+        DB::transaction(function () use ($user, $memberships, $auditTenantId, $contact) {
             foreach ($memberships as $m) {
                 $m->delete();
                 // Tills drop the person (and their PIN) on their next sync.
                 app(TenantContext::class)->run($m->tenant, fn () => app(Catalogue::class)->record('staff', $user->id));
             }
             $this->removeAccount($user);
+            if ($contact) {
+                // Sent once the deletion is committed (the outbox waits for the transaction).
+                app(AccountMail::class)->accountDeleted($contact['email'], $contact['name']);
+            }
             Audit::record('platform.user_deleted', null, ['user_id' => $user->id, 'businesses' => $memberships->pluck('tenant_id')->all()], tenantId: $auditTenantId);
         });
     }
@@ -58,8 +65,9 @@ class AccountEraser
     {
         $userIds = Membership::where('tenant_id', $tenant->id)->pluck('user_id')->all();
         $name = $tenant->name;
+        $managers = app(AccountMail::class)->managerContacts($tenant);
 
-        DB::transaction(function () use ($tenant, $userIds, $name) {
+        DB::transaction(function () use ($tenant, $userIds, $name, $managers) {
             foreach ($this->tenantTablesInDeleteOrder() as $table) {
                 DB::table($table)->where('tenant_id', $tenant->id)->delete();
             }
@@ -69,6 +77,9 @@ class AccountEraser
                 if (! Membership::where('user_id', $user->id)->exists()) {
                     $this->removeAccount($user);
                 }
+            }
+            foreach ($managers as $m) {
+                app(AccountMail::class)->businessDeleted($m['email'], $m['name'], $name);
             }
             // Recorded without a business: the business's own log is gone with it.
             Audit::record('platform.business_deleted', null, ['tenant_id' => $tenant->id, 'name' => $name, 'people' => count($userIds)], tenantId: null);
@@ -85,6 +96,10 @@ class AccountEraser
     private function removeAccount(User $user): void
     {
         $user->tokens()->delete();
+        DB::table('known_sign_ins')->where('user_id', $user->id)->delete();
+        if ($user->email !== null) {
+            DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+        }
         DB::table('refresh_tokens')->where('user_id', $user->id)->delete();
         try {
             // A savepoint, so a refused delete does not spoil the surrounding transaction (Postgres).

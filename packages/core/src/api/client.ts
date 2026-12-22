@@ -238,6 +238,12 @@ export function createApiClient(options: ApiClientOptions) {
       request({ method: 'POST', path: '/auth/login', body, data: sessionSchema, ...open }),
     refresh: (refreshToken: string) =>
       request({ method: 'POST', path: '/auth/refresh', body: { refresh_token: refreshToken }, data: refreshResponseSchema, ...open }),
+    /** Emails a one-time reset link if the email has an account; the answer is the same either way. */
+    forgotPassword: (email: string) =>
+      request({ method: 'POST', path: '/auth/forgot-password', body: { email }, data: z.object({ sent: z.boolean(), message: z.string() }), ...open }),
+    /** Sets a new password from an emailed link (forgot password, or a new account); every device is signed out. */
+    resetPassword: (token: string, password: string) =>
+      request({ method: 'POST', path: '/auth/reset-password', body: { token, password }, data: z.object({ reset: z.boolean(), email: z.string() }), ...open }),
     logout: () => request({ method: 'POST', path: '/auth/logout', data: logoutResponseSchema }),
     me: () => request({ method: 'GET', path: '/me', data: meSchema }),
     /** Replaces the signed-in person's password (required after a temporary one); other sessions end. */

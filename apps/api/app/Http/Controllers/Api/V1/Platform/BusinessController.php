@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Platform;
 
+use App\Accounts\AccountMail;
 use App\Audit\Audit;
 use App\Auth\Role;
 use App\Billing\PlanCatalog;
@@ -93,7 +94,7 @@ class BusinessController extends Controller
     }
 
     /** POST /platform/businesses — Inkgenius creates a business directly, active at once. */
-    public function store(Request $request, TenantProvisioner $provisioner): JsonResponse
+    public function store(Request $request, TenantProvisioner $provisioner, AccountMail $mail): JsonResponse
     {
         EmailInput::normalise($request, 'manager_email');
         $data = $request->validate([
@@ -106,19 +107,21 @@ class BusinessController extends Controller
         $password = Str::password(14, symbols: false);
         ['tenant' => $tenant, 'manager' => $manager] = $provisioner->create($data['business_name'], $data['manager_name'], $data['manager_email'], $password, 'active', $data['business_type'], $request->user()->id);
         $manager->forceFill(['password_must_change' => true])->save();
+        $mail->setPassword($manager, $tenant, newAccount: true);
         Audit::record('platform.business_created', $tenant, ['manager_email' => strtolower($data['manager_email'])], tenantId: $tenant->id);
 
         return ApiResponse::ok(['business' => $this->summary($tenant->refresh(), null), 'temporary_password' => $password], 201);
     }
 
     /** POST /platform/businesses/{tenant}/activate */
-    public function activate(Request $request, string $tenant): JsonResponse
+    public function activate(Request $request, string $tenant, AccountMail $mail): JsonResponse
     {
         $t = $this->find($tenant);
         if (! $t->isActive()) {
-            DB::transaction(function () use ($t, $request) {
+            DB::transaction(function () use ($t, $request, $mail) {
                 $t->forceFill(['status' => 'active', 'status_reason' => null, 'activated_at' => $t->activated_at ?? now(), 'activated_by' => $t->activated_by ?? $request->user()->id])->save();
                 Audit::record('platform.business_activated', $t, tenantId: $t->id);
+                $mail->activated($t);
             });
         }
 
@@ -165,7 +168,7 @@ class BusinessController extends Controller
     }
 
     /** POST /platform/businesses/{tenant}/staff/{user}/reset-password — a new temporary password for a manager (Support). */
-    public function resetManagerPassword(Request $request, string $tenant, string $user): JsonResponse
+    public function resetManagerPassword(Request $request, string $tenant, string $user, AccountMail $mail): JsonResponse
     {
         $t = $this->find($tenant);
         $membership = Str::isUuid($user) ? Membership::with('user')->where('tenant_id', $t->id)->where('user_id', $user)->first() : null;
@@ -177,13 +180,14 @@ class BusinessController extends Controller
             throw new ApiException('validation_failed', 'This person signs in to more than one business; they must reset their own password.', 422);
         }
         $password = Str::password(14, symbols: false);
-        DB::transaction(function () use ($membership, $password, $t) {
+        DB::transaction(function () use ($membership, $password, $t, $mail) {
             /** @var User $u */
             $u = $membership->user;
             $u->forceFill(['password' => $password, 'password_must_change' => true])->save();
             $u->tokens()->delete();
             DB::table('refresh_tokens')->where('user_id', $u->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
             Audit::record('platform.manager_password_reset', $membership, ['user_id' => $u->id], tenantId: $t->id);
+            $mail->setPassword($u, $t, newAccount: false);
         });
 
         return ApiResponse::ok(['temporary_password' => $password]);

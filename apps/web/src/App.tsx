@@ -13,6 +13,8 @@ const ChangePasswordDialog = lazy(() => import('@/components/account-security').
 const InkgeniusLoginPage = page(() => import('@/pages/InkgeniusLoginPage'), 'InkgeniusLoginPage');
 const LoginPage = page(() => import('@/pages/LoginPage'), 'LoginPage');
 const SignupPage = page(() => import('@/pages/SignupPage'), 'SignupPage');
+const ForgotPasswordPage = page(() => import('@/pages/PasswordResetPages'), 'ForgotPasswordPage');
+const ResetPasswordPage = page(() => import('@/pages/PasswordResetPages'), 'ResetPasswordPage');
 const CategoriesPage = page(() => import('@/pages/business/CategoriesPage'), 'CategoriesPage');
 const CustomersPage = page(() => import('@/pages/business/CustomersPage'), 'CustomersPage');
 const DashboardPage = page(() => import('@/pages/business/DashboardPage'), 'DashboardPage');
@@ -135,6 +137,8 @@ export function AppRoutes() {
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/inkgenius/login" element={<InkgeniusLoginPage />} />
       <Route path="/app" element={<BusinessArea />}>
         <Route index element={<DashboardPage />} />

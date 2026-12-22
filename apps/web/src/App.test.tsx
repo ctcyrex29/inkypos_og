@@ -96,6 +96,30 @@ describe('business sign-in', () => {
     expect(await screen.findByText('Inkgenius staff sign-in')).toBeInTheDocument();
   });
 
+  it('sends a reset link and sets a new password from it', async () => {
+    const calls = serve(
+      on('/auth/forgot-password', { sent: true, message: 'If that email has an InkyPOS account, a reset link is on its way.' }),
+      on('/auth/reset-password', { reset: true, email: 'rudo@shop.test' }),
+    );
+    await start('/login');
+    await userEvent.click(screen.getByRole('link', { name: 'Forgot password?' }));
+    await userEvent.type(await screen.findByLabelText('Email'), 'rudo@shop.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
+    expect(await screen.findByText(/a reset link is on its way/)).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith('/auth/forgot-password'))?.body).toEqual({ email: 'rudo@shop.test' });
+
+    await start('/reset-password?token=abc123');
+    await userEvent.type(await screen.findByLabelText('New password'), 'a brand new password');
+    await userEvent.type(screen.getByLabelText('Type it again'), 'a different one!!');
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }));
+    expect(screen.getByText('The two passwords are not the same.')).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('Type it again'));
+    await userEvent.type(screen.getByLabelText('Type it again'), 'a brand new password');
+    await userEvent.click(screen.getByRole('button', { name: 'Save new password' }));
+    expect(await screen.findByText('Password changed')).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith('/auth/reset-password'))?.body).toEqual({ token: 'abc123', password: 'a brand new password' });
+  });
+
   it('shows a wrong password plainly', async () => {
     serve(on('/auth/login', { error: { code: 'unauthenticated', message: 'Invalid email or password.' } }, 401));
     await start('/login');
