@@ -8,6 +8,7 @@ use App\Http\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Register;
+use App\Models\Tenant;
 use App\Support\ApiResponse;
 use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -38,7 +39,8 @@ class StructureController extends Controller
         ]);
 
         $branch = DB::transaction(function () use ($data) {
-            $this->assertWithinLimit('max_branches', Branch::lockForUpdate()->count(), 'branches');
+            $this->lockTenant();
+            $this->assertWithinLimit('max_branches', Branch::count(), 'branches');
             $branch = Branch::create($data);
             app(Catalogue::class)->record('branch', $branch->id);
             Audit::record('branch.created', $branch);
@@ -63,7 +65,8 @@ class StructureController extends Controller
         ]);
 
         $register = DB::transaction(function () use ($data, $branch) {
-            $this->assertWithinLimit('max_registers', Register::lockForUpdate()->count(), 'registers');
+            $this->lockTenant();
+            $this->assertWithinLimit('max_registers', Register::count(), 'registers');
             $register = Register::create([...$data, 'branch_id' => $branch->id]);
             app(Catalogue::class)->record('register', $register->id);
             Audit::record('register.created', $register);
@@ -72,6 +75,15 @@ class StructureController extends Controller
         });
 
         return ApiResponse::ok($register->toApi(), 201);
+    }
+
+    /**
+     * Serialises plan-limit checks for one business: two requests at once cannot both pass.
+     * (Postgres refuses FOR UPDATE on a COUNT, so the business row is locked instead.)
+     */
+    private function lockTenant(): void
+    {
+        Tenant::whereKey($this->context()->id())->lockForUpdate()->first();
     }
 
     private function assertWithinLimit(string $limit, int $current, string $what): void

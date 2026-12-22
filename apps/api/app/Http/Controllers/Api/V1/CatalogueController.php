@@ -214,7 +214,7 @@ class CatalogueController extends Controller
         ]);
 
         $rate = DB::transaction(function () use ($data, $base, $request) {
-            $version = (int) ExchangeRate::where('base_currency', $base)->where('quote_currency', $data['quote_currency'])->lockForUpdate()->max('version') + 1;
+            $version = (int) ExchangeRate::where('base_currency', $base)->where('quote_currency', $data['quote_currency'])->lockForUpdate()->pluck('version')->max() + 1; // Postgres refuses FOR UPDATE with MAX()
             $rate = ExchangeRate::create([
                 'base_currency' => $base,
                 'quote_currency' => $data['quote_currency'],
