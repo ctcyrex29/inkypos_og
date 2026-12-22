@@ -1,9 +1,10 @@
 import { presetPeriod } from '@inkypos/core';
 import { Banknote, Receipt, ShoppingBag, TrendingUp } from 'lucide-react';
 import { useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth, useBusinessSession } from '@/auth/session';
 import { PageHeader, StatCard } from '@/components/app-shell';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { money } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
@@ -14,6 +15,8 @@ export function DashboardPage() {
   const session = useBusinessSession();
   const today = useLoad(useCallback(() => client.salesReport(presetPeriod('today')), [client]));
   const week = useLoad(useCallback(() => client.salesReport(presetPeriod('last7')), [client]));
+  // Payments waiting to be checked against the statement (EcoCash, transfers). Not every role may see them.
+  const waiting = useLoad(useCallback(() => client.listPayments({ state: 'pending', limit: 1 }).catch(() => null), [client]));
   const t = today.data;
   const c = t?.currency ?? 'USD';
   const max = Math.max(1, ...(week.data?.days.map((d) => d.net_minor) ?? [1]));
@@ -24,6 +27,19 @@ export function DashboardPage() {
       {today.error ? (
         <Alert variant="destructive">
           <AlertDescription>{today.error}</AlertDescription>
+        </Alert>
+      ) : null}
+      {waiting.data?.totals.length ? (
+        <Alert>
+          <AlertTitle>Payments to confirm</AlertTitle>
+          <AlertDescription>
+            <span>
+              {waiting.data.totals.map((w) => `${w.count} payment${w.count === 1 ? "" : "s"} (${money(w.amount_minor, w.currency)})`).join(' · ')} waiting to be checked against your statement.{' '}
+              <Link to="/app/payments" className="font-medium underline">
+                Confirm payments
+              </Link>
+            </span>
+          </AlertDescription>
         </Alert>
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -6,6 +6,7 @@ use App\Audit\Audit;
 use App\Http\ApiException;
 use App\Http\Controllers\Controller;
 use App\Reports\Reports;
+use App\Sales\PaymentStatus;
 use App\Support\ApiResponse;
 use App\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -181,12 +182,18 @@ class AccountingController extends Controller
         $takings = [];
         DB::table('sale_payments')->join('sales', 'sales.id', '=', 'sale_payments.sale_id')
             ->where('sales.tenant_id', $tenantId)->where('sales.completed_at', '>=', $start)->where('sales.completed_at', '<', $end)
-            ->get(['sales.completed_at', 'sale_payments.method_code', 'sale_payments.currency', 'sale_payments.amount_minor', 'sale_payments.status'])
+            ->leftJoin('payment_confirmations', fn ($j) => $j->on('payment_confirmations.sale_payment_id', '=', 'sale_payments.id')->on('payment_confirmations.tenant_id', '=', 'sale_payments.tenant_id'))
+            ->get(['sales.completed_at', 'sale_payments.method_code', 'sale_payments.currency', 'sale_payments.amount_minor', 'sale_payments.status', 'payment_confirmations.outcome'])
             ->each(function ($p) use (&$takings, $day) {
+                $status = PaymentStatus::effective($p->status, $p->outcome);
+                // Money marked failed never arrived: it is not takings.
+                if ($status === 'failed') {
+                    return;
+                }
                 $k = $day($p->completed_at).'|'.$p->method_code.'|'.$p->currency;
                 $takings[$k] ??= ['amount' => 0, 'pending' => 0, 'count' => 0];
                 $takings[$k]['amount'] += (int) $p->amount_minor;
-                $takings[$k]['pending'] += $p->status === 'pending_confirmation' ? (int) $p->amount_minor : 0;
+                $takings[$k]['pending'] += $status === PaymentStatus::PENDING ? (int) $p->amount_minor : 0;
                 $takings[$k]['count']++;
             });
         foreach ($takings as $k => $t) {

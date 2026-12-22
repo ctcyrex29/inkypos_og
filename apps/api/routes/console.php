@@ -119,5 +119,12 @@ Artisan::command('inkypos:platform-reset-two-factor {email}', function () {
     $this->info("Authenticator codes reset for {$user->email}; they set up a new one at their next sign-in.");
 })->purpose('Turn off authenticator codes for an Inkgenius staff member who lost their phone');
 
+Artisan::command('inkypos:run-due', function () {
+    // The same work /internal/run-schedule does, for hosts that do have cron or a shell.
+    foreach (app(\App\Scheduling\BackgroundTasks::class)->runDue() as $task => $result) {
+        $this->line("{$task}: {$result}");
+    }
+})->purpose('Run the background tasks that are due (outbox, pruning)');
+
 Schedule::command('inkypos:prune-device-challenges')->daily();
 Schedule::command('sanctum:prune-expired --hours=24')->daily();

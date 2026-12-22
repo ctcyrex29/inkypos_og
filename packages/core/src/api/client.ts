@@ -41,6 +41,10 @@ import {
   stockLevelsSchema,
   stockLedgerEntrySchema,
   supplierSchema,
+  productBulkResultSchema,
+  productImportReportSchema,
+  type ProductBulkAction,
+  type ProductImportRow,
   type CategoryInput,
   type CustomerInput,
   type ProductInput,
@@ -55,7 +59,14 @@ import {
   auditEntrySchema,
   cashbookSchema,
   expenseSchema,
+  filterQuery,
+  paymentPageSchema,
   periodQuery,
+  saleDetailSchema,
+  salePageSchema,
+  type PaymentDecision,
+  type PaymentFilters,
+  type SaleFilters,
   profitReportSchema,
   salesReportSchema,
   shiftListItemSchema,
@@ -344,6 +355,17 @@ export function createApiClient(options: ApiClientOptions) {
     paySupplier: (body: SupplierPaymentInput) => request({ method: 'POST', path: '/supplier-payments', body, data: supplierPaymentSchema }),
     supplierBalances: () => request({ method: 'GET', path: '/supplier-balances', data: supplierBalancesSchema }),
     cashbook: (p: Period) => request({ method: 'GET', path: `/cashbook?${periodQuery(p)}`, data: cashbookSchema }),
+
+    // ── Dashboard upgrades: sales list, payment confirmations, import ──
+    listSales: (filters: SaleFilters) => request({ method: 'GET', path: `/sales?${filterQuery(filters)}`, data: salePageSchema }),
+    getSale: (saleId: string) => request({ method: 'GET', path: `/sales/${encodeURIComponent(saleId)}`, data: saleDetailSchema }),
+    listPayments: (filters: PaymentFilters = {}) => request({ method: 'GET', path: `/payments?${filterQuery(filters)}`, data: paymentPageSchema }),
+    decidePayments: (body: PaymentDecision) =>
+      request({ method: 'POST', path: '/payments/decisions', body, data: z.object({ updated: z.int(), outcome: z.string() }) }),
+    importProducts: (rows: ProductImportRow[], dryRun: boolean, branchId?: string) =>
+      request({ method: 'POST', path: '/products/import', body: { rows, dry_run: dryRun, ...(branchId ? { branch_id: branchId } : {}) }, data: productImportReportSchema }),
+    bulkUpdateProducts: (productIds: string[], change: ProductBulkAction) =>
+      request({ method: 'POST', path: '/products/bulk', body: { product_ids: productIds, ...change }, data: productBulkResultSchema }),
 
     /** Inkgenius Technologies staff (platform portal); use a client whose token is a platform token. */
     platform: {

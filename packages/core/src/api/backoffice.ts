@@ -199,3 +199,55 @@ export interface PurchaseInput {
 export function purchaseLineCost(quantityMilli: number, unitCostMinor: number): number {
   return Math.floor((quantityMilli * unitCostMinor + 500) / 1000);
 }
+
+// ── Spreadsheet import and bulk changes (dashboard upgrades B3) ──
+
+/** One spreadsheet row as sent to POST /products/import. Leave a field out (or null) to keep it as it is. */
+export interface ProductImportRow {
+  sku?: string | null;
+  name?: string | null;
+  price_minor?: number | null;
+  cost_minor?: number | null;
+  barcodes?: string[] | null;
+  category?: string | null;
+  unit?: string | null;
+  tax_rate_bp?: number | null;
+  tax_code?: string | null;
+  tax_inclusive?: boolean | null;
+  track_stock?: boolean | null;
+  active?: boolean | null;
+  reorder_level_milli?: number | null;
+  /** Sets the count on hand in the branch. */
+  stock_milli?: number | null;
+}
+
+export const productImportReportSchema = z.object({
+  applied: z.boolean(),
+  summary: z.object({
+    create: z.int(),
+    update: z.int(),
+    unchanged: z.int(),
+    errors: z.int(),
+    new_categories: z.array(z.string()),
+  }),
+  rows: z.array(
+    z.object({
+      row: z.int(),
+      action: z.enum(['create', 'update', 'unchanged', 'error']),
+      sku: z.string().nullable(),
+      name: z.string().nullable(),
+      errors: z.array(z.string()),
+      changes: z.array(z.string()),
+    }),
+  ),
+});
+export type ProductImportReport = z.infer<typeof productImportReportSchema>;
+
+export type ProductBulkAction =
+  | { action: 'price_percent'; percent: number; round_to_minor?: 1 | 5 | 10 | 50 | 100 }
+  | { action: 'price_amount'; amount_minor: number; round_to_minor?: 1 | 5 | 10 | 50 | 100 }
+  | { action: 'set_category'; category_id: string | null }
+  | { action: 'set_active'; active: boolean };
+
+export const productBulkResultSchema = z.object({ updated: z.int(), products: z.array(backOfficeProductSchema) });
+export type ProductBulkResult = z.infer<typeof productBulkResultSchema>;

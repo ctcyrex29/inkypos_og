@@ -3,6 +3,18 @@
 return [
 
     /*
+    | Background tasks without cron (Render's free plan has none). An outside
+    | pinger POSTs /api/v1/internal/run-schedule with this token in the
+    | X-Schedule-Token header every few minutes; unset, the endpoint is off.
+    */
+    'schedule_token' => env('SCHEDULE_TOKEN'),
+
+    /*
+    | Where links in emails point: the web back office.
+    */
+    'web_url' => env('WEB_URL', 'https://inkyposog.vercel.app'),
+
+    /*
     | Fiscalisation provider. Only "disabled" exists. Adding a provider requires
     | verified regulatory requirements and an authorised integration route
     | (docs/ARCHITECTURE.md, Phase 8). Unknown values fail at boot.

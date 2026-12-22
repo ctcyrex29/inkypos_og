@@ -5,20 +5,24 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogueController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\CustomerController;
-use App\Http\Controllers\Api\V1\PurchaseController;
-use App\Http\Controllers\Api\V1\RecipeController;
-use App\Http\Controllers\Api\V1\ReportsController;
-use App\Http\Controllers\Api\V1\StockController;
-use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\DeviceAuthController;
 use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Controllers\Api\V1\EntitlementController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\PaymentConfirmationController;
 use App\Http\Controllers\Api\V1\Platform\BusinessController;
 use App\Http\Controllers\Api\V1\Platform\PlatformAuthController;
 use App\Http\Controllers\Api\V1\Platform\PlatformUserController;
+use App\Http\Controllers\Api\V1\ProductBulkController;
+use App\Http\Controllers\Api\V1\PurchaseController;
+use App\Http\Controllers\Api\V1\RecipeController;
+use App\Http\Controllers\Api\V1\ReportsController;
+use App\Http\Controllers\Api\V1\SalesController;
+use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\StaffController;
+use App\Http\Controllers\Api\V1\StockController;
 use App\Http\Controllers\Api\V1\StructureController;
+use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\SyncController;
 use Illuminate\Support\Facades\Route;
 
@@ -28,6 +32,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::get('health', HealthController::class)->name('health');
+    Route::post('internal/run-schedule', ScheduleController::class)->middleware('throttle:auth')->name('internal.schedule');
 
     Route::middleware('throttle:auth')->group(function () {
         Route::post('auth/signup', [AuthController::class, 'signup'])->name('auth.signup');
@@ -72,6 +77,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
             Route::get('products', [CatalogueController::class, 'products'])
                 ->middleware('permission:structure.view')->name('products.index');
+            Route::post('products/import', [ProductBulkController::class, 'import'])
+                ->middleware(['principal:user', 'permission:catalogue.manage'])->name('products.import');
+            Route::post('products/bulk', [ProductBulkController::class, 'bulk'])
+                ->middleware(['principal:user', 'permission:catalogue.manage'])->name('products.bulk');
             Route::post('products', [CatalogueController::class, 'storeProduct'])
                 ->middleware(['principal:user', 'permission:catalogue.manage'])->name('products.store');
             Route::patch('products/{product}', [CatalogueController::class, 'updateProduct'])
@@ -125,6 +134,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('reports/shifts', [ReportsController::class, 'shifts'])->name('reports.shifts');
                 Route::get('reports/shifts/{shift}', [ReportsController::class, 'shift'])->name('reports.shift');
                 Route::get('audit', [ReportsController::class, 'audit'])->name('audit.index');
+                Route::get('sales', [SalesController::class, 'index'])->name('sales.index');
+                Route::get('sales/{sale}', [SalesController::class, 'show'])->whereUuid('sale')->name('sales.show');
             });
             Route::middleware(['principal:user', 'permission:accounts.manage'])->group(function () {
                 Route::get('business', [ReportsController::class, 'showBusiness'])->name('business.show');
@@ -134,6 +145,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::post('supplier-payments', [AccountingController::class, 'storeSupplierPayment'])->name('supplier-payments.store');
                 Route::get('supplier-balances', [AccountingController::class, 'supplierBalances'])->name('supplier-balances');
                 Route::get('cashbook', [AccountingController::class, 'cashbook'])->name('cashbook');
+                Route::get('payments', [PaymentConfirmationController::class, 'index'])->name('payments.index');
+                Route::post('payments/decisions', [PaymentConfirmationController::class, 'decide'])->name('payments.decide');
             });
 
             Route::get('staff', [StaffController::class, 'index'])

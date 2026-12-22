@@ -1,0 +1,12 @@
+{!! $heading !!}
+
+@foreach ($lines as $line)
+{!! $line !!}
+
+@endforeach
+@if ($action)
+{!! $action['label'] !!}: {!! $action['url'] !!}
+
+@endif
+--
+{!! $footer !!}

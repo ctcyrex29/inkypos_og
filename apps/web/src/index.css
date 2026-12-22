@@ -215,3 +215,21 @@
     transition: background-color 0.3s ease, color 0.3s ease;
   }
 }
+
+/* Printing with a dialog open (a receipt) prints only the dialog. */
+@media print {
+  body:has([data-slot='dialog-content']) #root,
+  [data-slot='dialog-overlay'],
+  [data-slot='dialog-close'] {
+    display: none !important;
+  }
+  [data-slot='dialog-content'] {
+    position: static !important;
+    transform: none !important;
+    max-height: none !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    width: 100% !important;
+    max-width: 80mm !important;
+  }
+}

@@ -26,6 +26,9 @@ interface DataTableProps<T> {
   rowKey: keyof T;
   emptyState?: React.ReactNode;
   loading?: boolean;
+  /** Tick boxes for choosing rows (by rowKey). The header box chooses every row that matches the search. */
+  selected?: Set<string>;
+  onSelectedChange?: (selected: Set<string>) => void;
 }
 
 export function DataTable<T extends Record<string, any>>({
@@ -37,6 +40,8 @@ export function DataTable<T extends Record<string, any>>({
   rowKey,
   emptyState,
   loading = false,
+  selected,
+  onSelectedChange,
 }: DataTableProps<T>) {
   const [sortKey, setSortKey] = useState<keyof T | null>(null);
   const [sortDir, setSortDir] = useState<SortDirection>(null);
@@ -91,6 +96,23 @@ export function DataTable<T extends Record<string, any>>({
   };
 
   const hasSearch = searchableColumns && searchableColumns.length > 0;
+  const selectable = Boolean(selected && onSelectedChange);
+  const idOf = (row: T) => String(row[rowKey]);
+  const allChosen = selectable && sorted.length > 0 && sorted.every((r) => selected!.has(idOf(r)));
+  const toggleAll = () => {
+    const next = new Set(selected);
+    for (const r of sorted) {
+      if (allChosen) next.delete(idOf(r));
+      else next.add(idOf(r));
+    }
+    onSelectedChange!(next);
+  };
+  const toggle = (row: T) => {
+    const next = new Set(selected);
+    if (next.has(idOf(row))) next.delete(idOf(row));
+    else next.add(idOf(row));
+    onSelectedChange!(next);
+  };
 
   if (loading) {
     return (
@@ -145,6 +167,11 @@ export function DataTable<T extends Record<string, any>>({
         <Table>
           <TableHeader>
             <TableRow>
+              {selectable ? (
+                <TableHead className="w-10">
+                  <input type="checkbox" aria-label="Choose all" checked={allChosen} onChange={toggleAll} />
+                </TableHead>
+              ) : null}
               {columns.map((col) => (
                 <TableHead
                   key={String(col.key)}
@@ -175,7 +202,13 @@ export function DataTable<T extends Record<string, any>>({
                 key={String(row[rowKey])}
                 onClick={() => onRowClick?.(row)}
                 className={onRowClick ? 'cursor-pointer hover:bg-muted/50' : undefined}
+                data-state={selectable && selected!.has(idOf(row)) ? 'selected' : undefined}
               >
+                {selectable ? (
+                  <TableCell onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" aria-label={`Choose ${String(row[columns[0]!.key] ?? idOf(row))}`} checked={selected!.has(idOf(row))} onChange={() => toggle(row)} />
+                  </TableCell>
+                ) : null}
                 {columns.map((col) => (
                   <TableCell key={String(col.key)} className={col.className}>
                     {col.render ? col.render(row[col.key], row) : row[col.key]}

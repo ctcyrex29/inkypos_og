@@ -1,0 +1,27 @@
+# Render's free plan has no cron, so GitHub calls the API every 10 minutes to run
+# background tasks (sending queued emails, clearing old sign-in records).
+# Needs the repository secret SCHEDULE_TOKEN, the same value as SCHEDULE_TOKEN on Render.
+name: Run background tasks
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the schedule endpoint
+        env:
+          SCHEDULE_TOKEN: ${{ secrets.SCHEDULE_TOKEN }}
+          API_URL: ${{ vars.API_URL || 'https://inkypos-api.onrender.com' }}
+        run: |
+          if [ -z "$SCHEDULE_TOKEN" ]; then echo "SCHEDULE_TOKEN secret is not set; nothing to do."; exit 0; fi
+          # The free server sleeps when idle; the first call wakes it (can take ~1 minute).
+          curl --fail-with-body --silent --show-error --retry 3 --retry-delay 20 --retry-all-errors --max-time 120 \
+            -X POST -H "X-Schedule-Token: $SCHEDULE_TOKEN" -H "Accept: application/json" \
+            "$API_URL/api/v1/internal/run-schedule"

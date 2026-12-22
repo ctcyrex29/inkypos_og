@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, Building2, Contact, Gauge, Layers, LayoutDashboard, MonitorSmartphone, Package, Settings, Tags, Truck, Users, Wallet } from 'lucide-react';
+import { BadgeCheck, BarChart3, Boxes, Building2, Contact, Gauge, Layers, LayoutDashboard, MonitorSmartphone, Package, Receipt, Settings, Tags, Truck, Users, Wallet } from 'lucide-react';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/auth/session';
@@ -18,6 +18,8 @@ const CustomersPage = page(() => import('@/pages/business/CustomersPage'), 'Cust
 const DashboardPage = page(() => import('@/pages/business/DashboardPage'), 'DashboardPage');
 const MoneyPage = page(() => import('@/pages/business/MoneyPage'), 'MoneyPage');
 const ProductsPage = page(() => import('@/pages/business/ProductsPage'), 'ProductsPage');
+const PaymentsPage = page(() => import('@/pages/business/PaymentsPage'), 'PaymentsPage');
+const SalesPage = page(() => import('@/pages/business/SalesPage'), 'SalesPage');
 const PurchasesPage = page(() => import('@/pages/business/PurchasesPage'), 'PurchasesPage');
 const ReportsPage = page(() => import('@/pages/business/ReportsPage'), 'ReportsPage');
 const SettingsPage = page(() => import('@/pages/business/SettingsPage'), 'SettingsPage');
@@ -32,6 +34,8 @@ const TeamPage = page(() => import('@/pages/inkgenius/TeamPage'), 'TeamPage');
 
 const BUSINESS_NAV: NavItem[] = [
   { to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/app/sales', label: 'Sales', icon: Receipt },
+  { to: '/app/payments', label: 'Confirm payments', icon: BadgeCheck },
   { to: '/app/reports', label: 'Reports', icon: BarChart3 },
   { to: '/app/products', label: 'Products', icon: Package },
   { to: '/app/categories', label: 'Categories', icon: Tags },
@@ -134,6 +138,8 @@ export function AppRoutes() {
       <Route path="/inkgenius/login" element={<InkgeniusLoginPage />} />
       <Route path="/app" element={<BusinessArea />}>
         <Route index element={<DashboardPage />} />
+        <Route path="sales" element={<SalesPage />} />
+        <Route path="payments" element={<PaymentsPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="products" element={<ProductsPage />} />
         <Route path="categories" element={<CategoriesPage />} />

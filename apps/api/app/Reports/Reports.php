@@ -2,6 +2,7 @@
 
 namespace App\Reports;
 
+use App\Sales\PaymentStatus;
 use App\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -12,8 +13,9 @@ use Illuminate\Support\Facades\DB;
  * local day (tenants.timezone). Amounts stay in integer minor units and in the
  * currency they were recorded in; nothing is converted here.
  *
- * Totals come from what tills recorded. A payment's status is reported as
- * recorded; it never implies the money has settled.
+ * Totals come from what tills recorded. A payment waiting for confirmation
+ * (EcoCash, swipe…) counts as pending until a manager confirms it, and as
+ * failed once marked failed (App\Sales\PaymentStatus); it is never changed.
  */
 final class Reports
 {
@@ -141,20 +143,25 @@ final class Reports
         $key = fn ($code, $currency) => "{$code}|{$currency}";
         $names = DB::table('payment_methods')->where('tenant_id', $this->tenantId())->pluck('name', 'code');
         foreach (array_chunk($saleIds, 500) as $chunk) {
-            foreach (DB::table('sale_payments')->where('tenant_id', $this->tenantId())->whereIn('sale_id', $chunk)->get() as $p) {
+            $payments = DB::table('sale_payments')->where('tenant_id', $this->tenantId())->whereIn('sale_id', $chunk)->get();
+            $decisions = PaymentStatus::decisions($this->tenantId(), $payments->pluck('id')->all());
+            foreach ($payments as $p) {
                 $k = $key($p->method_code, $p->currency);
-                $rows[$k] ??= ['method_code' => $p->method_code, 'name' => $names[$p->method_code] ?? $p->method_code, 'currency' => $p->currency, 'count' => 0, 'tendered_minor' => 0, 'pending_minor' => 0, 'refunded_minor' => 0];
+                $rows[$k] ??= ['method_code' => $p->method_code, 'name' => $names[$p->method_code] ?? $p->method_code, 'currency' => $p->currency, 'count' => 0, 'tendered_minor' => 0, 'pending_minor' => 0, 'failed_minor' => 0, 'refunded_minor' => 0];
                 $rows[$k]['count']++;
                 $rows[$k]['tendered_minor'] += (int) $p->amount_minor;
-                if ($p->status === 'pending_confirmation') {
+                $status = PaymentStatus::effective($p->status, $decisions[$p->id]->outcome ?? null);
+                if ($status === PaymentStatus::PENDING) {
                     $rows[$k]['pending_minor'] += (int) $p->amount_minor;
+                } elseif ($status === 'failed') {
+                    $rows[$k]['failed_minor'] += (int) $p->amount_minor;
                 }
             }
         }
         foreach (array_chunk($refundIds, 500) as $chunk) {
             foreach (DB::table('refund_payments')->where('tenant_id', $this->tenantId())->whereIn('refund_id', $chunk)->get() as $p) {
                 $k = $key($p->method_code, $p->currency);
-                $rows[$k] ??= ['method_code' => $p->method_code, 'name' => $names[$p->method_code] ?? $p->method_code, 'currency' => $p->currency, 'count' => 0, 'tendered_minor' => 0, 'pending_minor' => 0, 'refunded_minor' => 0];
+                $rows[$k] ??= ['method_code' => $p->method_code, 'name' => $names[$p->method_code] ?? $p->method_code, 'currency' => $p->currency, 'count' => 0, 'tendered_minor' => 0, 'pending_minor' => 0, 'failed_minor' => 0, 'refunded_minor' => 0];
                 $rows[$k]['refunded_minor'] += (int) $p->amount_minor;
             }
         }

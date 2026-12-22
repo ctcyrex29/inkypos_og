@@ -1,5 +1,5 @@
 import { fromDrafts, toDrafts, type BackOfficeProduct, type CategoryInfo, type GroupDraft, type ProductInput, type RecipeItemInput } from '@inkypos/core';
-import { ChefHat, Pencil, Plus, ScanBarcode, Trash2 } from 'lucide-react';
+import { ChefHat, Download, FileUp, Pencil, Plus, ScanBarcode, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth, useBusinessSession } from '@/auth/session';
@@ -16,7 +16,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { describeError, money, parseMoney, parseQty, qty } from '@/lib/api';
 import { addBarcode, insideInkyPosApp, scanBarcode } from '@/lib/native-app';
+import { productsToSheet, saveText } from '@/lib/product-sheet';
 import { useLoad } from '@/lib/use-load';
+import { BulkBar, ImportDialog } from './ProductTools';
 
 const NO_CATEGORY = 'none';
 
@@ -41,6 +43,8 @@ export function ProductsPage() {
     setParams({}, { replace: true });
   }, [linkedBarcode, setParams]);
   const [recipeFor, setRecipeFor] = useState<BackOfficeProduct | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const products = useLoad(useCallback(() => client.listProducts('', category === 'all' ? undefined : category), [client, category]));
   const categories = useLoad(useCallback(() => client.listCategories(), [client]));
@@ -66,11 +70,23 @@ export function ProductsPage() {
           variant: 'default',
         }}
         secondary={
-          inApp ? (
-            <Button variant="outline" onClick={() => void scanProduct()}>
-              <ScanBarcode /> Scan a product
+          <div className="flex flex-wrap gap-2">
+            {inApp ? (
+              <Button variant="outline" onClick={() => void scanProduct()}>
+                <ScanBarcode /> Scan a product
+              </Button>
+            ) : null}
+            <Button variant="outline" onClick={() => setImporting(true)}>
+              <FileUp /> Import
             </Button>
-          ) : undefined
+            <Button
+              variant="outline"
+              disabled={!products.data?.length}
+              onClick={() => void saveText(productsToSheet(products.data ?? [], categories.data ?? []), 'inkypos-products.csv')}
+            >
+              <Download /> Export
+            </Button>
+          </div>
         }
       />
       <div className="flex flex-wrap gap-2">
@@ -95,7 +111,21 @@ export function ProductsPage() {
           <AlertDescription>{products.error}</AlertDescription>
         </Alert>
       ) : null}
+      <BulkBar
+        chosen={(products.data ?? []).filter((p) => selected.has(p.product_id))}
+        categories={categories.data ?? []}
+        onClear={() => setSelected(new Set())}
+        apply={async (change) => {
+          const result = await client.bulkUpdateProducts([...selected], change);
+          const changed = new Map(result.products.map((p) => [p.product_id, p]));
+          products.setData((products.data ?? []).map((p) => changed.get(p.product_id) ?? p));
+          setSelected(new Set());
+          return result.updated;
+        }}
+      />
       <DataTable<BackOfficeProduct>
+        selected={selected}
+        onSelectedChange={setSelected}
         data={products.data ?? []}
         loading={products.loading}
         columns={[
@@ -197,6 +227,16 @@ export function ProductsPage() {
         />
       ) : null}
       {recipeFor ? <RecipeDialog product={recipeFor} onClose={() => setRecipeFor(null)} /> : null}
+      {importing ? (
+        <ImportDialog
+          onClose={() => setImporting(false)}
+          importRows={(rows, dryRun) => client.importProducts(rows, dryRun)}
+          onImported={() => {
+            void products.reload();
+            void categories.reload();
+          }}
+        />
+      ) : null}
     </>
   );
 }

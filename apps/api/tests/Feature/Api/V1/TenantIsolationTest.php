@@ -56,6 +56,9 @@ class TenantIsolationTest extends TestCase
         'api.v1.supplier-payments.store', 'api.v1.supplier-balances', 'api.v1.cashbook',
         // RestaurantTest::test_recipes_are_for_managers_of_the_same_business covers these:
         'api.v1.recipes.show', 'api.v1.recipes.update', 'api.v1.business.show',
+        // DashboardUpgradesTest::test_another_business_cannot_see_these_sales covers these:
+        'api.v1.sales.index', 'api.v1.sales.show', 'api.v1.payments.index', 'api.v1.payments.decide',
+        'api.v1.products.import', 'api.v1.products.bulk',
     ];
 
     protected function setUp(): void
