@@ -156,6 +156,26 @@ class CatalogueTest extends TestCase
         $this->assertSame('Edited', end($last)['data']['name']);
     }
 
+    /** Postgres (live) refuses to compare a uuid column with '': the first page must not try. */
+    public function test_the_first_page_never_compares_an_id_with_an_empty_string(): void
+    {
+        $bindings = [];
+        \Illuminate\Support\Facades\DB::listen(function ($q) use (&$bindings) {
+            if (str_contains($q->sql, '"id" >') || str_contains($q->sql, '`id` >')) {
+                $bindings = [...$bindings, ...$q->bindings];
+            }
+        });
+        $id = $this->product()['product_id'];
+        $this->makeRegister($this->tenant, 'T1');
+        ['device' => $device, 'secret' => $secret] = $this->makeDevice($this->tenant);
+        // A brand-new till's first download: products and the staff it signs in with.
+        [$changes] = $this->pullAll($this->deviceHeaders($device, $secret));
+        $this->assertContains($id, array_column($changes, 'id'));
+        $this->assertContains('staff', array_column($changes, 'entity'));
+        $this->assertNotContains('', $bindings);
+        $this->getJson('/api/v1/sync/changes?cursor=snap:1:not-a-uuid', $this->headers)->assertStatus(422);
+    }
+
     public function test_rejects_an_unknown_cursor(): void
     {
         $this->getJson('/api/v1/sync/changes?cursor=garbage', $this->headers)->assertStatus(422);

@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\Register;
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
@@ -50,6 +51,9 @@ final class ChangeFeed
 
         if ($cursor === '' || $cursor === '0') {
             return $this->snapshot($this->logHead(), '', $limit);
+        }
+        if (preg_match('/^snapc?:\d+:(.+)$/', $cursor, $m) === 1 && ! Str::isUuid($m[1])) {
+            throw new InvalidArgumentException('Unknown cursor');
         }
         if (preg_match('/^snap:(\d+):([0-9a-f-]*)$/', $cursor, $m) === 1) {
             return $this->snapshot((int) $m[1], $m[2], $limit);
@@ -104,7 +108,8 @@ final class ChangeFeed
             }
         }
 
-        $products = Product::where('id', '>', $afterProductId)->orderBy('id')->limit($limit)->get();
+        // No 'id > ""' on the first page: Postgres refuses to compare a uuid column with an empty string.
+        $products = Product::when($afterProductId !== '', fn ($q) => $q->where('id', '>', $afterProductId))->orderBy('id')->limit($limit)->get();
         foreach ($products as $p) {
             $changes[] = $this->upsert('product', $this->catalogue->product($p));
         }
@@ -120,7 +125,7 @@ final class ChangeFeed
 
     private function customers(int $head, string $afterId, int $limit): array
     {
-        $customers = Customer::where('id', '>', $afterId)->orderBy('id')->limit($limit)->get();
+        $customers = Customer::when($afterId !== '', fn ($q) => $q->where('id', '>', $afterId))->orderBy('id')->limit($limit)->get();
         $changes = $customers->map(fn ($c) => $this->upsert('customer', $this->catalogue->customer($c)))->values()->all();
         $done = $customers->count() < $limit;
 
